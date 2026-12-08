@@ -364,7 +364,37 @@ def add_product():
             # Save the batch as one transaction.
             connection.start_transaction()
 
-            cursor.executemany(query, products)
+            
+            for product_data in products:
+                cursor.execute(query, product_data)
+
+                new_product_id = cursor.lastrowid
+                initial_quantity = product_data[5]
+
+                if initial_quantity > 0:
+                    cursor.execute(
+                        """
+                        INSERT INTO stock_audit_log (
+                            product_id,
+                            action_type,
+                            previous_quantity,
+                            new_quantity,
+                            quantity_change,
+                            changed_by,
+                            description
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            new_product_id,
+                            "PRODUCT_CREATED",
+                            0,
+                            initial_quantity,
+                            initial_quantity,
+                            session["user_id"],
+                            "Initial stock recorded during product creation."
+                        )
+                    )
 
             connection.commit()
 
@@ -1245,6 +1275,37 @@ def edit_product(product_id):
                     product_id
                 )
             )
+
+
+            previous_quantity = product["quantity_in_stock"]
+            new_quantity = quantity
+            quantity_change = new_quantity - previous_quantity
+
+            if quantity_change != 0:
+                cursor.execute(
+                    """
+                    INSERT INTO stock_audit_log (
+                        product_id,
+                        action_type,
+                        previous_quantity,
+                        new_quantity,
+                        quantity_change,
+                        changed_by,
+                        description
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        product_id,
+                        "PRODUCT_QUANTITY_UPDATED",
+                        previous_quantity,
+                        new_quantity,
+                        quantity_change,
+                        session["user_id"],
+                        "Stock quantity updated through product editing."
+                    )
+                )
+
 
             connection.commit()
 
